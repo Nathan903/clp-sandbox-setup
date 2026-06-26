@@ -62,7 +62,13 @@ case "$orig" in
         ;;
 esac
 
-# Non-interactive command from a tool (VS Code, Claude Code, Antigravity).
-# Preserve stdin so piped data and here-docs work. Run as your UID/GID so
-# build artifacts in your home dir aren't root-owned.
-exec docker exec -i --user "$uid_gid" "$container_name" bash -c "$orig"
+# Non-interactive command from a tool (VS Code, Claude Code, Antigravity,
+# `ssh -t host "tmux -CC ..."`). Preserve stdin so piped data and here-docs
+# work. Run as your UID/GID so build artifacts in your home dir aren't
+# root-owned. If sshd gave us a PTY (ssh -t), pass -t through to docker exec
+# so programs that need a controlling terminal (tmux, vim, htop) work.
+if [ -t 0 ]; then
+    exec docker exec -it --user "$uid_gid" "$container_name" bash -c "$orig"
+else
+    exec docker exec -i --user "$uid_gid" "$container_name" bash -c "$orig"
+fi
