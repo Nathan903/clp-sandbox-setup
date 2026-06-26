@@ -1,0 +1,63 @@
+#!/bin/bash
+# sandbox-wrapper: SSH forced-command handler.
+#
+# Installed as a forced command on every key in ~/.ssh/authorized_keys so that
+# any SSH session (interactive login, or `ssh host "cmd"` from VS Code Remote-
+# SSH / Claude Code / Antigravity) lands inside the persistent sandbox container.
+#
+# Behavior:
+#   * $SSH_ORIGINAL_COMMAND empty  -> interactive shell in the container
+#   * $SSH_ORIGINAL_COMMAND set     -> run that command in the container
+#   * scp / sftp-server commands    -> pass through to the host shell so file
+#                                      transfers still work (home is bind-
+#                                      mounted into the container anyway, so
+#                                      files land in the same place)
+set -u
+
+# Resolve the container name. Prefer a pinned file; fall back to the template
+# in ~/jammy/container-name; fall back to a hard-coded default.
+container_name="$(cat "$HOME/.sandbox-container-name" 2>/dev/null || true)"
+if [ -z "$container_name" ]; then
+    if [ -f "$HOME/jammy/container-name" ]; then
+        container_name="$USER-$(cat "$HOME/jammy/container-name")"
+    else
+        container_name="$USER-clp-oss-jammy"
+    fi
+fi
+
+# Make sure the container is running. `run.sh` is what creates it; if it
+# doesn't exist yet, we can't fabricate the full run arg-set from here, so
+# bail with a clear message.
+if ! docker inspect -f '{{.State.Running}}' "$container_name" 2>/dev/null | grep -q true; then
+    if docker inspect --type=container "$container_name" >/dev/null 2>&1; then
+        docker start "$container_name" >/dev/null 2>&1 || true
+    else
+        # Try the template's run.sh if present
+        if [ -x "$HOME/jammy/run.sh" ]; then
+            "$HOME/jammy/run.sh" >/dev/null 2>&1 || true
+        fi
+    fi
+    if ! docker inspect -f '{{.State.Running}}' "$container_name" 2>/dev/null | grep -q true; then
+        echo "sandbox-wrapper: container '$container_name' is not running." >&2
+        echo "Run ~/jammy/run.sh on the host first." >&2
+        exit 1
+    fi
+fi
+
+orig="${SSH_ORIGINAL_COMMAND-}"
+
+if [ -z "$orig" ]; then
+    # Interactive SSH login (`ssh host` with no command).
+    exec docker exec -it "$container_name" bash -l
+fi
+
+# Pass scp and sftp through to the host shell so file transfers keep working.
+case "$orig" in
+    scp\ *|*/sftp-server*)
+        exec /bin/bash -c "$orig"
+        ;;
+esac
+
+# Non-interactive command from a tool (VS Code, Claude Code, Antigravity).
+# Preserve stdin so piped data and here-docs work.
+exec docker exec -i "$container_name" bash -c "$orig"
