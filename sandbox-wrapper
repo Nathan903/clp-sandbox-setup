@@ -46,9 +46,13 @@ fi
 
 orig="${SSH_ORIGINAL_COMMAND-}"
 
+uid_gid="$(id -u):$(id -g)"
+
 if [ -z "$orig" ]; then
     # Interactive SSH login (`ssh host` with no command).
-    exec docker exec -it "$container_name" bash -l
+    # --user matches the host UID/GID so files created in the bind-mounted
+    # home dir are owned by you on the host, not root.
+    exec docker exec -it --user "$uid_gid" "$container_name" bash -l
 fi
 
 # Pass scp and sftp through to the host shell so file transfers keep working.
@@ -59,5 +63,6 @@ case "$orig" in
 esac
 
 # Non-interactive command from a tool (VS Code, Claude Code, Antigravity).
-# Preserve stdin so piped data and here-docs work.
-exec docker exec -i "$container_name" bash -c "$orig"
+# Preserve stdin so piped data and here-docs work. Run as your UID/GID so
+# build artifacts in your home dir aren't root-owned.
+exec docker exec -i --user "$uid_gid" "$container_name" bash -c "$orig"

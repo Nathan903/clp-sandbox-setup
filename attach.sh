@@ -11,4 +11,4 @@ if ! docker inspect -f '{{.State.Running}}' "$container_name" 2>/dev/null | grep
     exit 1
 fi
 
-exec docker exec -it "$container_name" bash -l
+exec docker exec -it --user "$(id -u):$(id -g)" "$container_name" bash -l

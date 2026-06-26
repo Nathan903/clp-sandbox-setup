@@ -106,8 +106,25 @@ client's requested command is preserved in `$SSH_ORIGINAL_COMMAND`. So:
 ## Uninstall
 
 ```sh
-# Remove the forced command from all keys (leaves keys themselves intact)
-sed -i 's|^command="[^"]*",no-port-forwarding,no-X11-forwarding,no-agent-forwarding # sandbox-forced-command ||' ~/.ssh/authorized_keys
+# Remove the forced command from all keys (leaves the keys themselves intact).
+# This strips everything from the start of each key line up to the key-type
+# token, which removes any `command="..."` options we prepended.
+awk '{
+    if (match($0, /(ssh-rsa|ssh-ed25519|ecdsa-sha2-[a-z0-9-]+|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp[0-9]+@openssh\.com)/)) {
+        print substr($0, RSTART)
+    } else { print }
+}' ~/.ssh/authorized_keys > ~/.ssh/authorized_keys.new && mv ~/.ssh/authorized_keys.new ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
+
 # Stop and remove the container
 docker stop "$USER-$(cat container-name)" && docker rm "$USER-$(cat container-name)"
 ```
+
+## Gotcha: never put a `#` marker inside a key line
+
+In `~/.ssh/authorized_keys`, `#` only starts a comment when it is the first
+character of a line. A `#` in the middle of a key line is parsed as a literal
+token, which makes sshd reject the key silently and fall back to password
+auth. If `ssh you@host` suddenly asks for a password after you edit
+`authorized_keys`, check for a stray `#` in the middle of a key line and
+remove it.
