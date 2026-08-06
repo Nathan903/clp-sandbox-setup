@@ -28,7 +28,7 @@ sudo apt-get install -y \
   tmux nano vim \
   time
 
-curl https://sh.rustup.rs -sSf | sh
+curl https://sh.rustup.rs -sSf | sh -s -- -y
 
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.5/install.sh | bash
 # in lieu of restarting the shell
