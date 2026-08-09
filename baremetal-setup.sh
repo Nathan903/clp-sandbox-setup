@@ -103,10 +103,22 @@ export PATH="/usr/local/bin:$PATH"
 
 if command -v task >/dev/null 2>&1; then
   log "Running 'task' (full build)…"
-  time task
-  log "Building & running clp-s timestamp-parser unit tests…"
-  cmake --build build/core --target unitTest \
-    && ./build/core/unitTest "[clp-s][timestamp-parser]"
+  if groups | grep -q '\bdocker\b'; then
+    time task
+    log "Building & running clp-s timestamp-parser unit tests…"
+    cmake --build build/core --target unitTest \
+      && ./build/core/unitTest "[clp-s][timestamp-parser]"
+  elif getent group docker | grep -qw "$USER"; then
+    log "Running within 'docker' group subshell..."
+    sg docker -c 'time task'
+    log "Building & running clp-s timestamp-parser unit tests…"
+    sg docker -c 'cmake --build build/core --target unitTest && ./build/core/unitTest "[clp-s][timestamp-parser]"'
+  else
+    time task
+    log "Building & running clp-s timestamp-parser unit tests…"
+    cmake --build build/core --target unitTest \
+      && ./build/core/unitTest "[clp-s][timestamp-parser]"
+  fi
 else
   err "'task' not found on PATH — check that /usr/local/bin is in your PATH."
   err "Run:  export PATH=\"/usr/local/bin:\$PATH\""
